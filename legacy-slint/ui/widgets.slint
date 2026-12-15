@@ -1,0 +1,554 @@
+// 通用组件：chip、标签、下拉、按钮、字段行、卡片。
+// 全部基于 Theme token，状态不只靠颜色区分。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, I18nBridge } from "tokens.slint";
+
+// 可多选的 chip。
+// 选中态同时具备：填充色、左侧勾选标记、加粗字重——不依赖单一颜色通道。
+export component Chip inherits Rectangle {
+    in property <string> label;
+    // 必须是 in-out：父级需要 `selected <=> ...` 双向绑定
+    in-out property <bool> selected: false;
+    in property <bool> disabled: false;
+    in property <color> accent: Theme.accent;
+    in property <string> disabled-reason: "";
+    // 多选 chip 点击即切换；单选场景置 false，由父级决定选中项
+    in property <bool> toggle-on-click: true;
+    callback clicked();
+
+    height: 32px;
+    min-width: 72px;
+    border-radius: Theme.radius-pill;
+    border-width: 1px;
+    border-color: selected ? accent : Theme.border;
+    background: selected ? accent : Theme.surface;
+
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-xs;
+        alignment: center;
+
+        // 选中标记用图形绘制：实心=选中，空心=未选中，不依赖字体字形
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            border-width: 1.5px;
+            border-color: selected ? Theme.on-accent : Theme.text-disabled;
+            background: selected ? Theme.on-accent : transparent;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: label;
+            color: selected ? Theme.on-accent : (disabled ? Theme.text-disabled : Theme.text);
+            font-size: Theme.body-size;
+            font-weight: selected ? 700 : 400;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        enabled: !disabled;
+        clicked => {
+            if (root.toggle-on-click) {
+                root.selected = !root.selected;
+            }
+            root.clicked();
+        }
+    }
+
+    // 禁用时以文字说明原因，而非仅降低透明度
+    if disabled && disabled-reason != "" : Rectangle {
+        x: 0;
+        y: root.height + 2px;
+        width: root.width;
+        height: 16px;
+        Text {
+            text: disabled-reason;
+            color: Theme.warning;
+            font-size: Theme.font-xs;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// 纯度 chip：语义色 + 文字 + 选中标记。
+export component PurityChip inherits Chip {
+    in property <color> semantic-color;
+    accent: semantic-color;
+}
+
+// 单选 chip：由父级维护选中项，自身不切换。
+export component RadioChip inherits Chip {
+    toggle-on-click: false;
+}
+
+// 侧栏分节标题。
+export component SectionHeader inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    height: 20px;
+    vertical-alignment: center;
+}
+
+// 侧栏多选开关行：圆点指示选中态，点击切换。
+export component ToggleRow inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> selected: false;
+    in property <color> accent: Theme.accent;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-md;
+    background: selected ? Theme.surface-sunken : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            border-width: 1.5px;
+            border-color: selected ? accent : Theme.text-disabled;
+            background: selected ? accent : transparent;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: label;
+            color: selected ? Theme.text : Theme.text-secondary;
+            font-size: Theme.body-size;
+            font-weight: selected ? 600 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+
+    TouchArea {
+        clicked => {
+            root.selected = !root.selected;
+            root.clicked();
+        }
+    }
+}
+
+// 侧栏单选导航行：选中态为强调色填充，右侧显示计数。
+export component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <int> count: 0;
+    in property <bool> activity: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-md;
+    background: selected ? Theme.accent : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        if activity : Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.success;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: label;
+            color: selected ? Theme.on-accent : Theme.text-secondary;
+            font-size: Theme.body-size;
+            font-weight: selected ? 600 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: count;
+            color: selected ? Theme.on-accent : Theme.text-disabled;
+            font-size: Theme.font-xs;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// 列表列头单元格。
+export component ColumnHeader inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    vertical-alignment: center;
+}
+
+// 键值信息行（详情面板）。
+export component InfoRow inherits HorizontalLayout {
+    in property <string> key;
+    in property <string> value;
+    spacing: Theme.space-sm;
+    Text {
+        text: root.key;
+        color: Theme.text-secondary;
+        font-size: Theme.font-xs;
+        width: 72px;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text;
+        font-size: Theme.font-xs;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// 配色方案色块：点击选择，选中态以描边 + 勾选标记表达。
+export component SchemeSwatch inherits Rectangle {
+    in property <string> name;
+    in property <color> light;
+    in property <color> dark;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 56px;
+    height: 44px;
+    border-radius: Theme.radius-md;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.text : Theme.border;
+
+    VerticalLayout {
+        padding: 3px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 2px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: root.light;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: root.dark;
+            }
+        }
+        Text {
+            text: root.name;
+            color: Theme.text-secondary;
+            font-size: 10px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// 分组标题。固定高度，避免不同文案造成分组基线不齐。
+export component GroupLabel inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    height: 16px;
+    vertical-alignment: center;
+}
+
+// 主题化下拉。
+// 标准 ComboBox 不跟随本应用主题（深色模式下仍为白底），因此自建以保证视觉一致。
+export component ThemedSelect inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    in property <bool> enabled: true;
+    in property <length> dropdown-width: 0px;
+    callback selected(int);
+
+    property <bool> open: false;
+
+    height: 32px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: enabled ? Theme.surface : Theme.surface-sunken;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-xs;
+
+        Text {
+            text: root.current-index >= 0 && root.current-index < root.model.length
+                ? root.model[root.current-index] : "";
+            color: root.enabled ? Theme.text : Theme.text-disabled;
+            font-size: Theme.body-size;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Path {
+            width: 10px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            fill: Theme.text-secondary;
+            MoveTo { x: 0; y: 0; }
+            LineTo { x: 10; y: 0; }
+            LineTo { x: 5; y: 6; }
+            Close { }
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.open = !root.open; }
+    }
+
+    // 覆盖层：绝对定位于本组件内，z 提升以压过后续兄弟节点
+    if root.open : Rectangle {
+        x: 0;
+        y: root.height + 2px;
+        z: 1000;
+        width: root.dropdown-width > 0px ? root.dropdown-width : root.width;
+        height: min(root.model.length * 30px + 8px, 280px);
+
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-color: Theme.shadow-color;
+
+            ScrollView {
+                VerticalLayout {
+                    padding: 4px;
+                    for item[i] in root.model : Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius-sm;
+                        background: i == root.current-index ? Theme.accent : transparent;
+
+                        Text {
+                            text: item;
+                            color: i == root.current-index ? Theme.on-accent : Theme.text;
+                            font-size: Theme.body-size;
+                            vertical-alignment: center;
+                            x: Theme.space-sm;
+                            width: parent.width - Theme.space-md;
+                            overflow: elide;
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.current-index = i;
+                                root.selected(i);
+                                root.open = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 带标签的下拉。
+export component LabeledSelect inherits VerticalLayout {
+    in property <string> label;
+    in-out property <int> current-index: 0;
+    in property <[string]> model;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    callback changed(int);
+
+    spacing: 2px;
+    GroupLabel { text: label; }
+
+    ThemedSelect {
+        model: root.model;
+        current-index <=> root.current-index;
+        enabled: root.enabled;
+        selected(i) => { root.changed(i); }
+    }
+
+    if !enabled && disabled-reason != "" : Text {
+        text: disabled-reason;
+        color: Theme.warning;
+        font-size: Theme.font-xs;
+    }
+}
+
+// 主按钮 / 次按钮。
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <color> tone: Theme.accent;
+    callback clicked();
+
+    height: 36px;
+    min-width: 96px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: primary ? tone : Theme.border-strong;
+    background: !enabled ? Theme.surface-sunken : (primary ? tone : Theme.surface);
+
+    Text {
+        text: label;
+        color: !enabled ? Theme.text-disabled : (primary ? Theme.on-accent : Theme.text);
+        font-size: Theme.body-size;
+        font-weight: primary ? 700 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 表单字段行：标签 + 控件 + 内联错误。
+export component FieldRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint: "";
+    in property <string> error: "";
+    in property <bool> required: false;
+
+    spacing: 2px;
+    padding: 0px;
+    alignment: start;
+
+    Text {
+        text: root.label + (root.required ? " *" : "");
+        color: Theme.text;
+        font-size: Theme.body-size;
+        font-weight: 600;
+        horizontal-alignment: left;
+    }
+
+    @children
+
+    if root.hint != "" && root.error == "" : Text {
+        text: root.hint;
+        color: Theme.text-secondary;
+        font-size: Theme.font-xs;
+    }
+    if root.error != "" : Text {
+        text: "⚠ " + root.error;
+        color: Theme.danger;
+        font-size: Theme.font-xs;
+        font-weight: 600;
+    }
+}
+
+// 卡片容器。
+export component Card inherits Rectangle {
+    border-radius: Theme.corner;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.surface;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: Theme.shadow-color;
+}
+
+// 状态徽标：图标字符 + 文字 + 语义色。
+export component StatusBadge inherits Rectangle {
+    in property <string> label;
+    in property <color> tone: Theme.info;
+    in property <color> tone-bg: Theme.info-bg;
+
+    height: 26px;
+    border-radius: Theme.radius-pill;
+    background: tone-bg;
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        alignment: center;
+        Text {
+            text: label;
+            color: tone;
+            font-size: Theme.font-xs;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// 液态玻璃面板：半透明底 + 背景模糊 + 边缘反光 + 顶部高光 + 柔和投影。
+export component GlassPanel inherits Rectangle {
+    in property <length> panel-radius: Theme.corner;
+    in property <bool> shadow: true;
+
+    border-radius: panel-radius;
+    background: Theme.glass;
+    backdrop-blur: Theme.glass-blur;
+    border-width: 1px;
+    border-color: Theme.glass-border;
+    drop-shadow-blur: shadow ? Theme.shadow-blur : 0px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: Theme.shadow-color;
+
+    @children
+
+    // 顶部高光条，模拟玻璃边缘反光
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: Theme.glass-highlight;
+    }
+}
+
+// 主题化输入框。
+// 标准 LineEdit 不跟随本应用主题（深色模式下为灰底），因此自建。
+export component ThemedInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text: "";
+    in property <bool> enabled: true;
+    in property <InputType> input-type: InputType.text;
+    callback edited(string);
+
+    height: 32px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: Theme.surface-sunken;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        TextInput {
+            text <=> root.text;
+            color: root.enabled ? Theme.text : Theme.text-disabled;
+            font-size: Theme.body-size;
+            vertical-alignment: center;
+            input-type: root.input-type;
+            enabled: root.enabled;
+            single-line: true;
+            edited => { root.edited(self.text); }
+        }
+    }
+
+    // 占位文字：无输入时叠加显示，不拦截点击
+    if root.text == "" && root.placeholder-text != "" : Text {
+        x: Theme.space-sm;
+        text: root.placeholder-text;
+        color: Theme.text-disabled;
+        font-size: Theme.body-size;
+        vertical-alignment: center;
+    }
+}

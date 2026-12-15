@@ -1,0 +1,32 @@
+# 构建产物
+/target/
+/dist/
+
+# 打包用的本地工具（便携版 NSIS 等）
+/packaging/.tools/
+
+# 文档截图：包含本机路径与临时目录（含 Windows 账户名），只在本地保留
+/docs/*.png
+# WorkBuddy 画布/媒体产物，不属于项目
+*.miora
+# 旧图标备份
+/crates/app/assets/backup-*/
+
+# 本机配置与运行数据：可能包含 API Key、下载目录等个人信息
+/settings.v2.json
+/settings.json
+/.migration_backup/
+/logs/
+*.log
+
+# 环境变量
+.env
+.env.*
+!.env.example
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.local
+Thumbs.db
+Desktop.ini

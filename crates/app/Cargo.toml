@@ -1,0 +1,35 @@
+[package]
+name = "wallhaven-app"
+description = "Wallhaven Go 桌面端：GPUI 界面 + core 领域层绑定"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wallhaven-downloader"
+path = "src/main.rs"
+
+[dependencies]
+wallhaven-core = { path = "../core" }
+
+# GPUI：Zed 的 GPU 加速 UI 框架。0.3.0 起拆分为 gpui（框架）+ gpui_platform（后端选择）。
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+
+tokio.workspace = true
+tokio-util.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 原生文件/目录对话框（GPUI 无内置）
+rfd = { version = "0.14", default-features = false, features = ["xdg-portal"] }
+# 剪贴板（复制直链）
+arboard = "3"
+# 背景图解码与预模糊（液态玻璃的折射源）
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# 文本边界计算（字素簇）
+unicode-segmentation = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

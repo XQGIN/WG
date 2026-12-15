@@ -1,0 +1,116 @@
+// 设计 token：间距栅格、字号层级、圆角、阴影、色彩。
+//
+// 本应用的视觉语言独立设计，不仿照任何网站。所有前景色与背景色成对定义，
+// 深浅两套配色均按 WCAG AA（正文对比度 ≥ 4.5:1，大字 ≥ 3:1）选取。
+
+export global Theme {
+    // —— 模式 ——
+    in-out property <bool> dark: false;
+
+    // —— 间距栅格（4 的倍数），受「间距密度」缩放 ——
+    in-out property <float> density: 1.0;
+    out property <length> space-xs: 4px * density;
+    out property <length> space-sm: 8px * density;
+    out property <length> space-md: 12px * density;
+    out property <length> space-lg: 16px * density;
+    out property <length> space-xl: 24px * density;
+    out property <length> space-xxl: 32px * density;
+
+    // —— 圆角 ——
+    out property <length> radius-sm: 4px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 12px;
+    out property <length> radius-pill: 999px;
+
+    // —— 字号层级 ——
+    out property <length> font-xs: 12px;
+    out property <length> font-sm: 13px;
+    out property <length> font-md: 14px;
+    out property <length> font-lg: 16px;
+    out property <length> font-xl: 20px;
+    out property <length> font-xxl: 24px;
+
+    // —— 文本缩放（无障碍）——
+    in-out property <float> text-scale: 1.0;
+    out property <length> body-size: font-md * text-scale;
+    out property <length> title-size: font-xl * text-scale;
+
+    // —— 色彩：浅色 ——
+    out property <color> bg: dark ? #101216 : #f5f6f8;
+    out property <color> surface: dark ? #181b21 : #ffffff;
+    out property <color> surface-raised: dark ? #20242c : #fafbfc;
+    out property <color> surface-sunken: dark ? #0b0d10 : #eceef1;
+
+    out property <color> border: dark ? #2c313a : #d8dce2;
+    out property <color> border-strong: dark ? #3d4450 : #b9c0ca;
+
+    // 前景色：与 bg / surface 搭配均满足 AA
+    out property <color> text: dark ? #e8eaee : #1b1f24;
+    out property <color> text-secondary: dark ? #a3abb8 : #4d5560;
+    out property <color> text-disabled: dark ? #6c7482 : #8b939e;
+
+    // 主色与强调色：由配色方案或自定义主题驱动
+    in-out property <color> accent-light: #1f6feb;
+    in-out property <color> accent-dark: #4c8dff;
+    in-out property <color> on-accent-color: #ffffff;
+    out property <color> accent: dark ? accent-dark : accent-light;
+    out property <color> accent-hover: dark ? accent-dark : accent-light;
+    out property <color> on-accent: on-accent-color;
+
+    // 状态色（前景/背景成对）
+    out property <color> success: dark ? #3fb950 : #1a7f37;
+    out property <color> success-bg: dark ? #12261a : #dafbe1;
+    out property <color> warning: dark ? #d29922 : #9a6700;
+    out property <color> warning-bg: dark ? #2b2113 : #fff8c5;
+    out property <color> danger: dark ? #f85149 : #cf222e;
+    out property <color> danger-bg: dark ? #2d1517 : #ffebe9;
+    out property <color> info: dark ? #58a6ff : #0969da;
+    out property <color> info-bg: dark ? #121d2f : #ddf4ff;
+
+    // 纯度语义色：仅作辅助，状态必须同时有文字与标记
+    out property <color> purity-sfw: dark ? #2ea043 : #1a7f37;
+    out property <color> purity-sketchy: dark ? #bb8009 : #9a6700;
+    out property <color> purity-nsfw: dark ? #da3633 : #cf222e;
+
+    // —— 阴影强度（0-100，由设置驱动）——
+    in-out property <float> shadow-strength: 40;
+    out property <length> shadow-blur: 4px + shadow-strength * 0.2px;
+    out property <color> shadow-color: dark
+        ? rgba(0, 0, 0, 0.20 + shadow-strength * 0.004)
+        : rgba(15, 23, 42, 0.06 + shadow-strength * 0.003);
+
+    // —— 液态玻璃 ——
+    // glass-alpha：面板底色不透明度（100-255）
+    // blur-strength：背景模糊强度（0-100）
+    in-out property <float> glass-alpha: 200;
+    out property <color> glass: dark
+        ? rgba(30, 34, 42, glass-alpha / 255)
+        : rgba(255, 255, 255, glass-alpha / 255);
+    // 边缘反光：浅色模式用亮边，深色模式用微弱亮边
+    out property <color> glass-border: dark
+        ? rgba(255, 255, 255, 0.10)
+        : rgba(255, 255, 255, 0.70);
+    // 顶部高光条
+    out property <color> glass-highlight: dark
+        ? rgba(255, 255, 255, 0.07)
+        : rgba(255, 255, 255, 0.60);
+    // 背景模糊半径（对应 CSS backdrop-filter: blur()）
+    out property <length> glass-blur: blur-strength * 0.6px;
+
+    // —— 圆角与模糊（外观设置）——
+    in-out property <length> corner: 12px;
+    in-out property <float> blur-strength: 20;
+
+    // —— 动效开关 ——
+    in-out property <bool> animations: true;
+    in-out property <bool> reduce-motion: false;
+    out property <duration> anim-fast: (animations && !reduce-motion) ? 120ms : 0ms;
+    out property <duration> anim-normal: (animations && !reduce-motion) ? 220ms : 0ms;
+}
+
+// 本地化桥：Rust 侧提供 tr 实现；revision 变化时触发重算，实现热切换。
+export global I18nBridge {
+    in-out property <int> revision: 0;
+    pure callback tr(string, int) -> string;
+    pure callback tr1(string, int, string, string) -> string;
+}

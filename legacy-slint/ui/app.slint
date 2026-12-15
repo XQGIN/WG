@@ -1,0 +1,1471 @@
+// 主界面与设置窗口。
+//
+// 主界面采用三栏结构：左侧导航（状态 / 类别 / 纯度）、中部任务列表、右侧详情面板；
+// 顶栏为「搜索 + 新建下载 + 工具按钮」，底栏为总体进度与统计。
+// 筛选条件与下载配置收纳在「新建下载」对话框中，避免侧栏拥挤与内容遮挡。
+
+import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
+import { Theme, I18nBridge } from "tokens.slint";
+
+export { Theme, I18nBridge } from "tokens.slint";
+
+import {
+    Chip, PurityChip, RadioChip, GroupLabel, ThemedSelect, ActionButton,
+    FieldRow, StatusBadge, SectionHeader, ToggleRow, NavRow, ColumnHeader, InfoRow,
+    SchemeSwatch, GlassPanel, ThemedInput
+} from "widgets.slint";
+
+export struct SchemeItem {
+    id: string,
+    name: string,
+    light: color,
+    dark: color,
+}
+
+export struct PreviewItem {
+    filename: string,
+    path: string,
+    image: image,
+    loaded: bool,
+    failed: bool,
+    status: string,
+}
+
+export struct PreviewRow {
+    items: [PreviewItem],
+}
+
+export component MainWindow inherits Window {
+    title: "Wallhaven Go";
+    min-width: 1024px;
+    min-height: 768px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Theme.bg;
+
+    // —— 类别位掩码 ——
+    in-out property <bool> cat-general: true;
+    in-out property <bool> cat-anime: true;
+    in-out property <bool> cat-people: true;
+
+    // —— 纯度位掩码 ——
+    in-out property <bool> purity-sfw: true;
+    in-out property <bool> purity-sketchy: false;
+    in-out property <bool> purity-nsfw: false;
+    in-out property <bool> nsfw-confirmed: false;
+    in-out property <bool> has-api-key: false;
+
+    // —— 筛选 ——
+    in-out property <int> resolution-index: 0;
+    in-out property <int> ratio-index: 0;
+    in-out property <int> color-index: 0;
+    in-out property <int> sorting-index: 0;
+    in-out property <bool> order-asc: false;
+    in-out property <int> top-range-index: 0;
+    in-out property <string> custom-resolution: "";
+    in-out property <string> custom-ratio: "";
+
+    // —— 下载配置 ——
+    in-out property <int> mode-index: 0;
+    in-out property <string> keyword: "";
+    in-out property <string> start-page: "1";
+    in-out property <string> page-count: "1";
+    in-out property <string> download-dir: "";
+    in-out property <int> concurrency: 3;
+
+    // —— 运行状态 ——
+    in-out property <int> phase-index: 0;
+    in-out property <bool> running: false;
+    in-out property <string> status-text: "";
+    in-out property <string> status-detail: "";
+    in-out property <string> start-disabled-reason: "";
+    in-out property <float> progress: 0;
+    in-out property <int> stat-total: 0;
+    in-out property <int> stat-downloaded: 0;
+    in-out property <int> stat-skipped: 0;
+    in-out property <int> stat-failed: 0;
+    in-out property <string> error-text: "";
+    in-out property <string> start-page-error: "";
+    in-out property <string> page-count-error: "";
+
+    // —— 任务列表 ——
+    in property <[PreviewRow]> preview-rows: [];
+    in property <int> preview-count: 0;
+    in-out property <int> status-filter: 0;
+    in-out property <string> search-text: "";
+    in-out property <int> selected-index: -1;
+    in-out property <int> count-all: 0;
+    in-out property <int> count-done: 0;
+    in-out property <int> count-failed: 0;
+
+    // —— 详情面板 ——
+    in-out property <bool> detail-visible: false;
+    in-out property <image> detail-image;
+    in-out property <string> detail-filename: "";
+    in-out property <string> detail-size: "";
+    in-out property <string> detail-category: "";
+    in-out property <string> detail-purity: "";
+    in-out property <string> detail-path: "";
+    in-out property <string> detail-url: "";
+    in-out property <string> detail-status: "";
+
+    in-out property <string> app-version: "";
+    in-out property <bool> config-open: false;
+
+    // —— 回调 ——
+    callback filter-changed();
+    callback refresh-clicked();
+    callback start-clicked();
+    callback stop-clicked();
+    callback browse-clicked();
+    callback open-settings();
+    callback toggle-theme();
+    callback nsfw-toggled(bool);
+    callback nsfw-confirm-clicked();
+    callback retry-failed();
+    callback status-filter-changed(int);
+    callback search-changed(string);
+    callback item-selected(int);
+    callback detail-closed();
+    callback open-folder();
+    callback copy-url();
+
+    property <bool> category-empty: !cat-general && !cat-anime && !cat-people;
+    property <bool> purity-empty: !purity-sfw && !purity-sketchy && !purity-nsfw;
+    property <bool> search-mode: mode-index == 2;
+    property <bool> toplist-selected: sorting-index == 5;
+    property <bool> custom-resolution-mode: resolution-index == 5;
+    property <bool> custom-ratio-mode: ratio-index == 4;
+    property <bool> nsfw-needs-key: purity-nsfw && !has-api-key;
+    property <bool> nsfw-needs-confirm: purity-nsfw && has-api-key && !nsfw-confirmed;
+
+    Rectangle {
+        // 背景光晕：液态玻璃需要背后有内容才能体现折射与模糊
+        Rectangle {
+            width: 560px;
+            height: 560px;
+            border-radius: 280px;
+            background: Theme.accent;
+            opacity: 0.12;
+            x: parent.width * 0.58;
+            y: -160px;
+        }
+        Rectangle {
+            width: 460px;
+            height: 460px;
+            border-radius: 230px;
+            background: Theme.purity-sfw;
+            opacity: 0.08;
+            x: -140px;
+            y: parent.height * 0.52;
+        }
+        Rectangle {
+            width: 380px;
+            height: 380px;
+            border-radius: 190px;
+            background: Theme.purity-sketchy;
+            opacity: 0.07;
+            x: parent.width * 0.70;
+            y: parent.height * 0.62;
+        }
+
+        // ———————————————— 主内容 ————————————————
+        VerticalLayout {
+            // —— 顶栏 ——
+            GlassPanel {
+                height: 52px;
+                panel-radius: 0px;
+                shadow: false;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: Theme.space-sm;
+
+                    // 标识：仅图形标记，不显示应用名文本
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 7px;
+                        background: Theme.accent;
+                        y: (parent.height - self.height) / 2;
+                        Text {
+                            text: "WG";
+                            color: Theme.on-accent;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // 空闲态不显示状态徽标
+                    if root.phase-index != 0 : StatusBadge {
+                        width: 88px;
+                        label: status-text;
+                        tone: running ? Theme.info : Theme.text-secondary;
+                        tone-bg: running ? Theme.info-bg : Theme.surface-sunken;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ThemedInput {
+                        width: 300px;
+                        text <=> root.search-text;
+                        placeholder-text: I18nBridge.tr("list.search_placeholder", I18nBridge.revision);
+                        edited(t) => { root.search-changed(t); }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ActionButton {
+                        primary: true;
+                        min-width: 104px;
+                        label: I18nBridge.tr("action.new_download", I18nBridge.revision);
+                        enabled: !root.running;
+                        clicked => { root.config-open = true; }
+                    }
+                    ActionButton {
+                        min-width: 76px;
+                        label: I18nBridge.tr("download.stop", I18nBridge.revision);
+                        enabled: root.running;
+                        clicked => { root.stop-clicked(); }
+                    }
+                    ActionButton {
+                        min-width: 72px;
+                        label: I18nBridge.tr("main_window.settings", I18nBridge.revision);
+                        clicked => { root.open-settings(); }
+                    }
+                    ActionButton {
+                        min-width: 72px;
+                        label: I18nBridge.tr("main_window.theme", I18nBridge.revision);
+                        clicked => { root.toggle-theme(); }
+                    }
+                }
+            }
+
+            // —— 三栏主体 ——
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                // 左侧导航
+                GlassPanel {
+                    width: 208px;
+                    panel-radius: 0px;
+                    shadow: false;
+
+                    VerticalLayout {
+                        padding: Theme.space-md;
+                        spacing: Theme.space-xs;
+
+                        SectionHeader { text: I18nBridge.tr("list.section_status", I18nBridge.revision); }
+                        NavRow {
+                            label: I18nBridge.tr("list.status_all", I18nBridge.revision);
+                            selected: root.status-filter == 0;
+                            count: root.count-all;
+                            activity: root.running;
+                            clicked => { root.status-filter = 0; root.status-filter-changed(0); }
+                        }
+                        NavRow {
+                            label: I18nBridge.tr("list.status_done", I18nBridge.revision);
+                            selected: root.status-filter == 1;
+                            count: root.count-done;
+                            clicked => { root.status-filter = 1; root.status-filter-changed(1); }
+                        }
+                        NavRow {
+                            label: I18nBridge.tr("list.status_failed", I18nBridge.revision);
+                            selected: root.status-filter == 2;
+                            count: root.count-failed;
+                            clicked => { root.status-filter = 2; root.status-filter-changed(2); }
+                        }
+
+                        Rectangle { height: Theme.space-md; }
+
+                        SectionHeader { text: I18nBridge.tr("category.title", I18nBridge.revision); }
+                        ToggleRow {
+                            label: I18nBridge.tr("category.general", I18nBridge.revision);
+                            selected <=> root.cat-general;
+                            clicked => { root.filter-changed(); }
+                        }
+                        ToggleRow {
+                            label: I18nBridge.tr("category.anime", I18nBridge.revision);
+                            selected <=> root.cat-anime;
+                            clicked => { root.filter-changed(); }
+                        }
+                        ToggleRow {
+                            label: I18nBridge.tr("category.people", I18nBridge.revision);
+                            selected <=> root.cat-people;
+                            clicked => { root.filter-changed(); }
+                        }
+                        if root.category-empty : Text {
+                            text: I18nBridge.tr("error.no_category", I18nBridge.revision);
+                            color: Theme.danger;
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle { height: Theme.space-md; }
+
+                        SectionHeader { text: I18nBridge.tr("purity.label", I18nBridge.revision); }
+                        ToggleRow {
+                            label: I18nBridge.tr("purity.sfw", I18nBridge.revision);
+                            accent: Theme.purity-sfw;
+                            selected <=> root.purity-sfw;
+                            clicked => { root.filter-changed(); }
+                        }
+                        ToggleRow {
+                            label: I18nBridge.tr("purity.sketchy", I18nBridge.revision);
+                            accent: Theme.purity-sketchy;
+                            selected <=> root.purity-sketchy;
+                            clicked => { root.filter-changed(); }
+                        }
+                        ToggleRow {
+                            label: I18nBridge.tr("purity.nsfw", I18nBridge.revision);
+                            accent: Theme.purity-nsfw;
+                            selected <=> root.purity-nsfw;
+                            clicked => { root.nsfw-toggled(root.purity-nsfw); }
+                        }
+                        if root.purity-empty : Text {
+                            text: I18nBridge.tr("error.no_purity", I18nBridge.revision);
+                            color: Theme.danger;
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        if root.nsfw-needs-key : Text {
+                            text: I18nBridge.tr("error.nsfw_requires_key", I18nBridge.revision);
+                            color: Theme.danger;
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        if root.nsfw-needs-confirm : VerticalLayout {
+                            spacing: Theme.space-xs;
+                            Text {
+                                text: I18nBridge.tr("filter.nsfw_confirm_required", I18nBridge.revision);
+                                color: Theme.warning;
+                                font-size: Theme.font-xs;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            ActionButton {
+                                min-width: 0px;
+                                height: 28px;
+                                label: I18nBridge.tr("filter.nsfw_confirm", I18nBridge.revision);
+                                clicked => { root.nsfw-confirm-clicked(); }
+                            }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        Text {
+                            text: root.app-version;
+                            color: Theme.text-disabled;
+                            font-size: Theme.font-xs;
+                        }
+                    }
+                }
+
+                // 中部任务列表
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: Theme.space-lg;
+                    spacing: Theme.space-sm;
+
+                    HorizontalLayout {
+                        spacing: Theme.space-sm;
+                        Text {
+                            text: I18nBridge.tr("list.title", I18nBridge.revision);
+                            color: Theme.text;
+                            font-size: Theme.font-lg;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text {
+                            text: root.preview-count + " " + I18nBridge.tr("preview.items", I18nBridge.revision);
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-sm;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if root.preview-rows.length == 0 : Rectangle {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: Theme.space-sm;
+                            Rectangle {
+                                width: 56px;
+                                height: 42px;
+                                border-radius: Theme.radius-md;
+                                border-width: 2px;
+                                border-color: Theme.border-strong;
+                                background: transparent;
+                            }
+                            Text {
+                                text: I18nBridge.tr("empty_state.title", I18nBridge.revision);
+                                color: Theme.text-secondary;
+                                font-size: Theme.body-size;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: I18nBridge.tr("empty_state.hint", I18nBridge.revision);
+                                color: Theme.text-disabled;
+                                font-size: Theme.font-xs;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+
+                    if root.preview-rows.length > 0 : Rectangle {
+                        height: 30px;
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            spacing: Theme.space-sm;
+                            ColumnHeader {
+                                text: I18nBridge.tr("list.col_name", I18nBridge.revision);
+                                horizontal-stretch: 1;
+                            }
+                            ColumnHeader {
+                                text: I18nBridge.tr("list.col_progress", I18nBridge.revision);
+                                width: 140px;
+                            }
+                            ColumnHeader {
+                                text: I18nBridge.tr("list.col_status", I18nBridge.revision);
+                                width: 88px;
+                            }
+                        }
+                    }
+
+                    if root.preview-rows.length > 0 : ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            for row[i] in root.preview-rows : Rectangle {
+                                height: 56px;
+                                border-radius: Theme.radius-md;
+                                background: i == root.selected-index ? Theme.surface-raised : transparent;
+
+                                HorizontalLayout {
+                                    padding-left: Theme.space-sm;
+                                    padding-right: Theme.space-sm;
+                                    spacing: Theme.space-md;
+
+                                    Rectangle {
+                                        width: 44px;
+                                        height: 44px;
+                                        border-radius: 6px;
+                                        background: Theme.surface-sunken;
+                                        clip: true;
+                                        y: (parent.height - self.height) / 2;
+                                        if row.items[0].loaded : Image {
+                                            source: row.items[0].image;
+                                            width: parent.width;
+                                            height: parent.height;
+                                            image-fit: cover;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: row.items[0].filename;
+                                        color: Theme.text;
+                                        font-size: Theme.body-size;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    Rectangle {
+                                        width: 140px;
+                                        height: 4px;
+                                        border-radius: Theme.radius-pill;
+                                        background: Theme.surface-sunken;
+                                        y: (parent.height - self.height) / 2;
+                                        Rectangle {
+                                            width: parent.width * (row.items[0].failed ? 0 : 1);
+                                            height: parent.height;
+                                            border-radius: Theme.radius-pill;
+                                            background: row.items[0].failed ? Theme.danger : Theme.success;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 88px;
+                                        Text {
+                                            text: row.items[0].status;
+                                            color: row.items[0].failed ? Theme.danger : Theme.success;
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                TouchArea { clicked => { root.item-selected(i); } }
+                            }
+                        }
+                    }
+                }
+
+                // 右侧详情面板
+                if root.detail-visible : GlassPanel {
+                    width: 300px;
+                    panel-radius: 0px;
+
+                    VerticalLayout {
+                        padding: Theme.space-lg;
+                        spacing: Theme.space-sm;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: I18nBridge.tr("detail.title", I18nBridge.revision);
+                                color: Theme.text;
+                                font-size: Theme.font-md;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                            ActionButton {
+                                min-width: 52px;
+                                height: 26px;
+                                label: I18nBridge.tr("detail.close", I18nBridge.revision);
+                                clicked => { root.detail-closed(); }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 200px;
+                            border-radius: Theme.radius-md;
+                            background: Theme.surface-sunken;
+                            clip: true;
+                            Image {
+                                source: root.detail-image;
+                                width: parent.width;
+                                height: parent.height;
+                                image-fit: contain;
+                            }
+                        }
+
+                        Text {
+                            text: root.detail-filename;
+                            color: Theme.text;
+                            font-size: Theme.body-size;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+
+                        InfoRow { key: I18nBridge.tr("detail.status", I18nBridge.revision); value: root.detail-status; }
+                        InfoRow { key: I18nBridge.tr("detail.size", I18nBridge.revision); value: root.detail-size; }
+                        InfoRow { key: I18nBridge.tr("detail.category", I18nBridge.revision); value: root.detail-category; }
+                        InfoRow { key: I18nBridge.tr("detail.purity", I18nBridge.revision); value: root.detail-purity; }
+                        InfoRow { key: I18nBridge.tr("detail.path", I18nBridge.revision); value: root.detail-path; }
+                        InfoRow { key: I18nBridge.tr("detail.url", I18nBridge.revision); value: root.detail-url; }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+                            ActionButton {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                label: I18nBridge.tr("detail.open_folder", I18nBridge.revision);
+                                clicked => { root.open-folder(); }
+                            }
+                            ActionButton {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                label: I18nBridge.tr("detail.copy_url", I18nBridge.revision);
+                                clicked => { root.copy-url(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // —— 底栏 ——
+            GlassPanel {
+                height: 44px;
+                panel-radius: 0px;
+                shadow: false;
+
+                VerticalLayout {
+                    padding-left: Theme.space-lg;
+                    padding-right: Theme.space-lg;
+                    padding-top: Theme.space-xs;
+                    padding-bottom: Theme.space-xs;
+                    spacing: 3px;
+
+                    Rectangle {
+                        height: 4px;
+                        border-radius: Theme.radius-pill;
+                        background: Theme.surface-sunken;
+                        Rectangle {
+                            height: parent.height;
+                            width: parent.width * clamp(root.progress, 0, 1);
+                            border-radius: Theme.radius-pill;
+                            background: Theme.accent;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-sm;
+                        Text {
+                            text: root.status-detail != "" ? root.status-detail
+                                : (root.start-disabled-reason != "" ? root.start-disabled-reason : root.error-text);
+                            color: root.error-text != "" ? Theme.danger
+                                : (root.start-disabled-reason != "" ? Theme.warning : Theme.text-secondary);
+                            font-size: Theme.font-xs;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        StatusBadge {
+                            width: 96px;
+                            label: I18nBridge.tr("stats.total", I18nBridge.revision) + " " + root.stat-total;
+                            tone: Theme.text-secondary;
+                            tone-bg: Theme.surface-sunken;
+                        }
+                        StatusBadge {
+                            width: 96px;
+                            label: I18nBridge.tr("stats.downloaded", I18nBridge.revision) + " " + root.stat-downloaded;
+                            tone: Theme.success;
+                            tone-bg: Theme.success-bg;
+                        }
+                        StatusBadge {
+                            width: 96px;
+                            label: I18nBridge.tr("stats.skipped", I18nBridge.revision) + " " + root.stat-skipped;
+                            tone: Theme.warning;
+                            tone-bg: Theme.warning-bg;
+                        }
+                        StatusBadge {
+                            width: 96px;
+                            label: I18nBridge.tr("stats.failed", I18nBridge.revision) + " " + root.stat-failed;
+                            tone: Theme.danger;
+                            tone-bg: Theme.danger-bg;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ———————————————— 「新建下载」对话框 ————————————————
+        if root.config-open : Rectangle {
+            width: parent.width;
+            height: parent.height;
+            z: 100;
+            background: rgba(0, 0, 0, 0.45);
+
+            TouchArea { clicked => { root.config-open = false; } }
+
+            GlassPanel {
+                width: 560px;
+                height: 620px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: rgba(0, 0, 0, 0.35);
+
+                TouchArea { }
+
+                VerticalLayout {
+                    padding: Theme.space-xl;
+                    spacing: Theme.space-sm;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: I18nBridge.tr("action.new_download", I18nBridge.revision);
+                            color: Theme.text;
+                            font-size: Theme.font-xl;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        ActionButton {
+                            min-width: 56px;
+                            height: 28px;
+                            label: I18nBridge.tr("detail.close", I18nBridge.revision);
+                            clicked => { root.config-open = false; }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: Theme.space-sm;
+                            alignment: start;
+
+                            FieldRow {
+                                label: I18nBridge.tr("download.method", I18nBridge.revision);
+                                HorizontalLayout {
+                                    spacing: Theme.space-xs;
+                                    RadioChip {
+                                        label: I18nBridge.tr("download.mode_latest", I18nBridge.revision);
+                                        selected: root.mode-index == 0;
+                                        clicked => { root.mode-index = 0; root.filter-changed(); }
+                                    }
+                                    RadioChip {
+                                        label: I18nBridge.tr("download.mode_category", I18nBridge.revision);
+                                        selected: root.mode-index == 1;
+                                        clicked => { root.mode-index = 1; root.filter-changed(); }
+                                    }
+                                    RadioChip {
+                                        label: I18nBridge.tr("download.mode_search", I18nBridge.revision);
+                                        selected: root.mode-index == 2;
+                                        clicked => { root.mode-index = 2; root.filter-changed(); }
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                label: I18nBridge.tr("search.keyword", I18nBridge.revision);
+                                error: root.search-mode && root.keyword == ""
+                                    ? I18nBridge.tr("error.empty_query", I18nBridge.revision) : "";
+                                ThemedInput {
+                                    text <=> root.keyword;
+                                    enabled: root.search-mode;
+                                    placeholder-text: I18nBridge.tr("search.placeholder", I18nBridge.revision);
+                                    edited(_) => { root.filter-changed(); }
+                                }
+                                if !root.search-mode : Text {
+                                    text: I18nBridge.tr("search.mode_only_hint", I18nBridge.revision);
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-xs;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-md;
+                                FieldRow {
+                                    label: I18nBridge.tr("download.start_page", I18nBridge.revision);
+                                    error: root.start-page-error;
+                                    ThemedInput {
+                                        text <=> root.start-page;
+                                        edited(_) => { root.filter-changed(); }
+                                    }
+                                }
+                                FieldRow {
+                                    label: I18nBridge.tr("download.page_count", I18nBridge.revision);
+                                    error: root.page-count-error;
+                                    ThemedInput {
+                                        text <=> root.page-count;
+                                        edited(_) => { root.filter-changed(); }
+                                    }
+                                }
+                                FieldRow {
+                                    label: I18nBridge.tr("download.concurrent", I18nBridge.revision) + ": " + root.concurrency;
+                                    Slider {
+                                        minimum: 1; maximum: 10;
+                                        value: root.concurrency;
+                                        changed(v) => { root.concurrency = round(v); root.filter-changed(); }
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                label: I18nBridge.tr("download.dir", I18nBridge.revision);
+                                HorizontalLayout {
+                                    spacing: Theme.space-xs;
+                                    ThemedInput {
+                                        text <=> root.download-dir;
+                                        edited(_) => { root.filter-changed(); }
+                                    }
+                                    ActionButton {
+                                        min-width: 64px;
+                                        height: 32px;
+                                        label: I18nBridge.tr("download.browse", I18nBridge.revision);
+                                        clicked => { root.browse-clicked(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: Theme.space-xs; }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-md;
+                                FieldRow {
+                                    label: I18nBridge.tr("sorting.label", I18nBridge.revision);
+                                    HorizontalLayout {
+                                        spacing: Theme.space-xs;
+                                        ThemedSelect {
+                                            model: [
+                                                I18nBridge.tr("sorting.relevance", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.random", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.date_added", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.views", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.favorites", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.toplist", I18nBridge.revision),
+                                                I18nBridge.tr("sorting.hot", I18nBridge.revision)
+                                            ];
+                                            current-index <=> root.sorting-index;
+                                            selected(_) => { root.filter-changed(); }
+                                        }
+                                        ActionButton {
+                                            min-width: 72px;
+                                            height: 32px;
+                                            label: root.order-asc
+                                                ? I18nBridge.tr("filter.order_asc", I18nBridge.revision)
+                                                : I18nBridge.tr("filter.order_desc", I18nBridge.revision);
+                                            clicked => {
+                                                root.order-asc = !root.order-asc;
+                                                root.filter-changed();
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.toplist-selected : FieldRow {
+                                    label: I18nBridge.tr("filter.top_range", I18nBridge.revision);
+                                    ThemedSelect {
+                                        model: ["1d", "3d", "1w", "1M", "3M", "6M", "1y"];
+                                        current-index <=> root.top-range-index;
+                                        selected(_) => { root.filter-changed(); }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-md;
+                                FieldRow {
+                                    label: I18nBridge.tr("filter.resolution", I18nBridge.revision);
+                                    ThemedSelect {
+                                        model: [
+                                            I18nBridge.tr("filter.any", I18nBridge.revision),
+                                            "1920x1080", "2560x1440", "3840x2160", "2560x1080",
+                                            I18nBridge.tr("filter.custom", I18nBridge.revision)
+                                        ];
+                                        current-index <=> root.resolution-index;
+                                        selected(_) => { root.filter-changed(); }
+                                    }
+                                    if root.custom-resolution-mode : ThemedInput {
+                                        text <=> root.custom-resolution;
+                                        placeholder-text: "1920x1080";
+                                        edited(_) => { root.filter-changed(); }
+                                    }
+                                }
+                                FieldRow {
+                                    label: I18nBridge.tr("filter.ratio", I18nBridge.revision);
+                                    ThemedSelect {
+                                        model: [
+                                            I18nBridge.tr("ratio.all", I18nBridge.revision),
+                                            I18nBridge.tr("ratio.landscape", I18nBridge.revision),
+                                            I18nBridge.tr("ratio.portrait", I18nBridge.revision),
+                                            I18nBridge.tr("ratio.square", I18nBridge.revision),
+                                            I18nBridge.tr("ratio.custom", I18nBridge.revision)
+                                        ];
+                                        current-index <=> root.ratio-index;
+                                        selected(_) => { root.filter-changed(); }
+                                    }
+                                    if root.custom-ratio-mode : ThemedInput {
+                                        text <=> root.custom-ratio;
+                                        placeholder-text: "16x9,9x16";
+                                        edited(_) => { root.filter-changed(); }
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                label: I18nBridge.tr("filter.color", I18nBridge.revision);
+                                ThemedSelect {
+                                    model: [
+                                        I18nBridge.tr("filter.any", I18nBridge.revision),
+                                        "660000", "990000", "cc0000", "cc3333", "ea4c88",
+                                        "993399", "663399", "333399", "0066cc", "0099cc",
+                                        "66cccc", "77cc33", "669900", "336600", "666600",
+                                        "999900", "cccc33", "ffff00", "ffcc33", "ff9900",
+                                        "ff6600", "cc6633", "996633", "663300", "000000",
+                                        "999999", "cccccc", "ffffff", "424153"
+                                    ];
+                                    current-index <=> root.color-index;
+                                    selected(_) => { root.filter-changed(); }
+                                }
+                            }
+
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+
+                    if root.start-disabled-reason != "" : Text {
+                        text: root.start-disabled-reason;
+                        color: Theme.warning;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: Theme.space-sm;
+                        ActionButton {
+                            min-width: 88px;
+                            label: I18nBridge.tr("settings.cancel", I18nBridge.revision);
+                            clicked => { root.config-open = false; }
+                        }
+                        ActionButton {
+                            primary: true;
+                            min-width: 112px;
+                            label: I18nBridge.tr("download.start", I18nBridge.revision);
+                            enabled: root.start-disabled-reason == "";
+                            clicked => {
+                                root.config-open = false;
+                                root.start-clicked();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ———————————————————— 设置窗口 ————————————————————
+export component SettingsWindow inherits Window {
+    title: "设置";
+    min-width: 900px;
+    min-height: 600px;
+    preferred-width: 960px;
+    preferred-height: 640px;
+    background: Theme.bg;
+
+    in-out property <int> group-index: 0;
+    in-out property <bool> dirty: false;
+    in-out property <string> reset-impact: "";
+
+    // 常规
+    in-out property <int> language-index: 0;
+    in-out property <int> theme-index: 0;
+    in-out property <bool> minimize-to-tray: true;
+    in-out property <bool> start-minimized: false;
+
+    // 下载
+    in-out property <string> api-key: "";
+    in-out property <bool> show-api-key: false;
+    in-out property <string> download-dir: "";
+    in-out property <int> concurrency: 3;
+    in-out property <int> timeout-secs: 30;
+    in-out property <int> retry-count: 3;
+    in-out property <bool> skip-duplicates: true;
+    in-out property <bool> resume-enabled: true;
+    in-out property <int> preview-page-size: 24;
+
+    // 外观
+    in-out property <int> glass-transparency: 200;
+    in-out property <int> corner-radius: 12;
+    in-out property <int> shadow-strength: 40;
+    in-out property <int> blur-strength: 20;
+    in-out property <int> preview-size-index: 1;
+    in-out property <bool> animations-enabled: true;
+    in-out property <bool> reduce-motion: false;
+    in-out property <bool> performance-mode: false;
+
+    // 高级
+    in-out property <int> log-level-index: 2;
+    in-out property <bool> debug-mode: false;
+
+    // —— 个性化 ——
+    in property <[SchemeItem]> schemes: [];
+    in-out property <int> scheme-index: 0;
+    in-out property <int> text-scale-percent: 100;
+    in-out property <int> density-percent: 100;
+    in-out property <string> theme-message: "";
+    in-out property <string> preview-token-hint: "";
+
+    callback save-clicked();
+    callback scheme-changed(int);
+    callback theme-import-clicked();
+    callback theme-export-clicked();
+    callback preview-token-clicked(string);
+    callback cancel-clicked();
+    callback reset-clicked();
+    callback field-changed();
+    callback browse-clicked();
+
+    HorizontalLayout {
+        // 左侧分组导航
+        Rectangle {
+            width: 200px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: Theme.space-md;
+                spacing: Theme.space-sm;
+                alignment: start;
+
+                Text {
+                    text: I18nBridge.tr("settings.title", I18nBridge.revision);
+                    color: Theme.text;
+                    font-size: Theme.font-lg;
+                    font-weight: 700;
+                }
+                Rectangle { height: Theme.space-xs; }
+
+                VerticalLayout {
+                    spacing: Theme.space-sm;
+                        for g[i] in [
+                        I18nBridge.tr("settings.group.general", I18nBridge.revision),
+                        I18nBridge.tr("settings.group.download", I18nBridge.revision),
+                        I18nBridge.tr("settings.group.appearance", I18nBridge.revision),
+                        I18nBridge.tr("settings.group.advanced", I18nBridge.revision)
+                    ] : Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-md;
+                        background: root.group-index == i ? Theme.accent : transparent;
+                        Text {
+                            text: g;
+                            color: root.group-index == i ? Theme.on-accent : Theme.text;
+                            font-size: Theme.body-size;
+                            font-weight: root.group-index == i ? 700 : 400;
+                            vertical-alignment: center;
+                            x: Theme.space-md;
+                        }
+                        TouchArea {
+                            clicked => { root.group-index = i; }
+                        }
+                    }
+                }
+
+                // 吸收剩余空间，确保导航项始终贴顶
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // 右侧表单
+        VerticalLayout {
+            padding: Theme.space-lg;
+            spacing: Theme.space-sm;
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: start;
+
+                    // —— 常规 ——
+                    if root.group-index == 0 : VerticalLayout {
+                        spacing: Theme.space-sm;
+                        alignment: start;
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.general.language", I18nBridge.revision);
+                            ThemedSelect {
+                                model: ["zh_CN", "en_US"];
+                                current-index <=> root.language-index;
+                                selected(_) => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.general.theme", I18nBridge.revision);
+                            ThemedSelect {
+                                model: [
+                                    I18nBridge.tr("theme.light", I18nBridge.revision),
+                                    I18nBridge.tr("theme.dark", I18nBridge.revision),
+                                    I18nBridge.tr("theme.system", I18nBridge.revision)
+                                ];
+                                current-index <=> root.theme-index;
+                                selected(_) => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.general.minimize_to_tray", I18nBridge.revision);
+                            CheckBox {
+                                checked <=> root.minimize-to-tray;
+                                toggled => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.general.start_minimized", I18nBridge.revision);
+                            CheckBox {
+                                checked <=> root.start-minimized;
+                                toggled => { root.field-changed(); }
+                            }
+                        }
+                    }
+
+                    // —— 下载 ——
+                    if root.group-index == 1 : VerticalLayout {
+                        spacing: Theme.space-sm;
+                        alignment: start;
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.api_key", I18nBridge.revision);
+                            hint: I18nBridge.tr("settings.item.download.api_key.desc", I18nBridge.revision);
+                            HorizontalLayout {
+                                spacing: Theme.space-xs;
+                                ThemedInput {
+                                    text <=> root.api-key;
+                                    input-type: root.show-api-key ? text : password;
+                                    edited(_) => { root.field-changed(); }
+                                }
+                                ActionButton {
+                                    min-width: 72px;
+                                    label: root.show-api-key ? "隐藏" : "显示";
+                                    clicked => { root.show-api-key = !root.show-api-key; }
+                                }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.download_dir", I18nBridge.revision);
+                            HorizontalLayout {
+                                spacing: Theme.space-xs;
+                                ThemedInput {
+                                    text <=> root.download-dir;
+                                    edited(_) => { root.field-changed(); }
+                                }
+                                ActionButton {
+                                    min-width: 64px;
+                                    label: I18nBridge.tr("download.browse", I18nBridge.revision);
+                                    clicked => { root.browse-clicked(); }
+                                }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.concurrency", I18nBridge.revision) + ": " + root.concurrency;
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 1 - 10";
+                            Slider {
+                                minimum: 1; maximum: 10;
+                                value: root.concurrency;
+                                changed => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.timeout_secs", I18nBridge.revision) + ": " + root.timeout-secs + "s";
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 5 - 300";
+                            Slider {
+                                minimum: 5; maximum: 300;
+                                value: root.timeout-secs;
+                                changed => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.retry_count", I18nBridge.revision) + ": " + root.retry-count;
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 0 - 10";
+                            Slider {
+                                minimum: 0; maximum: 10;
+                                value: root.retry-count;
+                                changed => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.preview_page_size", I18nBridge.revision) + ": " + root.preview-page-size;
+                            hint: I18nBridge.tr("settings.item.download.preview_page_size.desc", I18nBridge.revision);
+                            Slider {
+                                minimum: 1; maximum: 100;
+                                value: root.preview-page-size;
+                                changed => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.skip_duplicates", I18nBridge.revision);
+                            CheckBox { checked <=> root.skip-duplicates; toggled => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.download.resume_enabled", I18nBridge.revision);
+                            CheckBox { checked <=> root.resume-enabled; toggled => { root.field-changed(); } }
+                        }
+                    }
+
+                    // —— 外观 ——
+                    if root.group-index == 2 : VerticalLayout {
+                        spacing: Theme.space-sm;
+                        alignment: start;
+
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.accent_scheme", I18nBridge.revision);
+                            hint: I18nBridge.tr("settings.item.appearance.accent_scheme.desc", I18nBridge.revision);
+                            VerticalLayout {
+                                spacing: Theme.space-xs;
+                                HorizontalLayout {
+                                    spacing: Theme.space-xs;
+                                    for item[i] in root.schemes : SchemeSwatch {
+                                        name: item.name;
+                                        light: item.light;
+                                        dark: item.dark;
+                                        selected: root.scheme-index == i;
+                                        clicked => { root.scheme-changed(i); }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+                            ActionButton {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                label: I18nBridge.tr("settings.theme_import", I18nBridge.revision);
+                                clicked => { root.theme-import-clicked(); }
+                            }
+                            ActionButton {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                label: I18nBridge.tr("settings.theme_export", I18nBridge.revision);
+                                clicked => { root.theme-export-clicked(); }
+                            }
+                        }
+
+                        if root.theme-message != "" : Text {
+                            text: root.theme-message;
+                            color: Theme.warning;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+
+                        // 实时预览：点击区块可查看其使用的 token
+                        FieldRow {
+                            label: I18nBridge.tr("settings.preview", I18nBridge.revision);
+                            hint: I18nBridge.tr("settings.preview.desc", I18nBridge.revision);
+                            Rectangle {
+                                height: 132px;
+                                border-radius: Theme.corner;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: Theme.bg;
+
+                                HorizontalLayout {
+                                    padding: Theme.space-md;
+                                    spacing: Theme.space-md;
+
+                                    // 表面
+                                    Rectangle {
+                                        width: 120px;
+                                        border-radius: Theme.corner;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        background: Theme.surface;
+                                        drop-shadow-blur: Theme.shadow-blur;
+                                        drop-shadow-offset-y: 2px;
+                                        drop-shadow-color: Theme.shadow-color;
+                                        VerticalLayout {
+                                            padding: Theme.space-sm;
+                                            spacing: Theme.space-xs;
+                                            Text {
+                                                text: I18nBridge.tr("settings.preview.card", I18nBridge.revision);
+                                                color: Theme.text;
+                                                font-size: Theme.body-size;
+                                                font-weight: 600;
+                                            }
+                                            Text {
+                                                text: I18nBridge.tr("settings.preview.text", I18nBridge.revision);
+                                                color: Theme.text-secondary;
+                                                font-size: Theme.font-xs;
+                                            }
+                                        }
+                                        TouchArea { clicked => { root.preview-token-clicked("surface / border / text / text-secondary / shadow"); } }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: Theme.space-sm;
+                                        alignment: start;
+
+                                        // 强调色按钮
+                                        Rectangle {
+                                            height: 32px;
+                                            width: 132px;
+                                            border-radius: Theme.radius-md;
+                                            background: Theme.accent;
+                                            Text {
+                                                text: I18nBridge.tr("settings.preview.button", I18nBridge.revision);
+                                                color: Theme.on-accent;
+                                                font-size: Theme.body-size;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.preview-token-clicked("accent / on-accent"); } }
+                                        }
+
+                                        // 次要按钮
+                                        Rectangle {
+                                            height: 32px;
+                                            width: 132px;
+                                            border-radius: Theme.radius-md;
+                                            border-width: 1px;
+                                            border-color: Theme.border-strong;
+                                            background: Theme.surface;
+                                            Text {
+                                                text: I18nBridge.tr("settings.preview.secondary", I18nBridge.revision);
+                                                color: Theme.text;
+                                                font-size: Theme.body-size;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.preview-token-clicked("surface / border-strong / text"); } }
+                                        }
+                                    }
+
+                                    // 状态色
+                                    VerticalLayout {
+                                        spacing: Theme.space-xs;
+                                        alignment: start;
+                                        Rectangle {
+                                            height: 24px;
+                                            width: 96px;
+                                            border-radius: Theme.radius-pill;
+                                            background: Theme.success-bg;
+                                            Text {
+                                                text: I18nBridge.tr("list.status_done", I18nBridge.revision);
+                                                color: Theme.success;
+                                                font-size: Theme.font-xs;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.preview-token-clicked("success / success-bg"); } }
+                                        }
+                                        Rectangle {
+                                            height: 24px;
+                                            width: 96px;
+                                            border-radius: Theme.radius-pill;
+                                            background: Theme.danger-bg;
+                                            Text {
+                                                text: I18nBridge.tr("list.status_failed", I18nBridge.revision);
+                                                color: Theme.danger;
+                                                font-size: Theme.font-xs;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.preview-token-clicked("danger / danger-bg"); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.preview-token-hint != "" : Text {
+                            text: I18nBridge.tr("settings.preview.tokens", I18nBridge.revision) + ": " + root.preview-token-hint;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.text_scale", I18nBridge.revision) + ": " + root.text-scale-percent + "%";
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 80 - 150";
+                            Slider {
+                                minimum: 80; maximum: 150;
+                                value: root.text-scale-percent;
+                                changed(v) => { root.text-scale-percent = round(v); root.field-changed(); }
+                            }
+                        }
+
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.density", I18nBridge.revision) + ": " + root.density-percent + "%";
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 85 - 125";
+                            Slider {
+                                minimum: 85; maximum: 125;
+                                value: root.density-percent;
+                                changed(v) => { root.density-percent = round(v); root.field-changed(); }
+                            }
+                        }
+
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.glass_transparency", I18nBridge.revision) + ": " + root.glass-transparency;
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 100 - 255";
+                            Slider { minimum: 100; maximum: 255; value: root.glass-transparency; changed => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.corner_radius", I18nBridge.revision) + ": " + root.corner-radius;
+                            hint: I18nBridge.tr("settings.range", I18nBridge.revision) + " 0 - 32";
+                            Slider { minimum: 0; maximum: 32; value: root.corner-radius; changed => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.shadow_strength", I18nBridge.revision) + ": " + root.shadow-strength;
+                            Slider { minimum: 0; maximum: 100; value: root.shadow-strength; changed => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.blur_strength", I18nBridge.revision) + ": " + root.blur-strength;
+                            Slider { minimum: 0; maximum: 100; value: root.blur-strength; changed => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.preview_size", I18nBridge.revision);
+                            ThemedSelect {
+                                model: ["150x150", "200x200", "300x300"];
+                                current-index <=> root.preview-size-index;
+                                selected(_) => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.animations_enabled", I18nBridge.revision);
+                            CheckBox { checked <=> root.animations-enabled; toggled => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.reduce_motion", I18nBridge.revision);
+                            CheckBox { checked <=> root.reduce-motion; toggled => { root.field-changed(); } }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.appearance.performance_mode", I18nBridge.revision);
+                            CheckBox { checked <=> root.performance-mode; toggled => { root.field-changed(); } }
+                        }
+                    }
+
+                    // —— 高级 ——
+                    if root.group-index == 3 : VerticalLayout {
+                        spacing: Theme.space-sm;
+                        alignment: start;
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.advanced.log_level", I18nBridge.revision);
+                            ThemedSelect {
+                                model: ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"];
+                                current-index <=> root.log-level-index;
+                                selected(_) => { root.field-changed(); }
+                            }
+                        }
+                        FieldRow {
+                            label: I18nBridge.tr("settings.item.advanced.debug_mode", I18nBridge.revision);
+                            CheckBox { checked <=> root.debug-mode; toggled => { root.field-changed(); } }
+                        }
+                        if root.reset-impact != "" : Rectangle {
+                            border-radius: Theme.radius-md;
+                            background: Theme.warning-bg;
+                            VerticalLayout {
+                                padding: Theme.space-md;
+                                Text {
+                                text: root.reset-impact;
+                                    color: Theme.warning;
+                                    font-size: Theme.font-sm;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    // 吸收剩余空间，确保各行贴顶
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            // —— 底部动作 ——
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                alignment: space-between;
+
+                ActionButton {
+                    label: I18nBridge.tr("settings.reset", I18nBridge.revision);
+                    clicked => { root.reset-clicked(); }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    if root.dirty : Text {
+                        text: I18nBridge.tr("settings.unsaved", I18nBridge.revision);
+                        color: Theme.warning;
+                        font-size: Theme.font-xs;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: I18nBridge.tr("settings.cancel", I18nBridge.revision);
+                        clicked => { root.cancel-clicked(); }
+                    }
+                    ActionButton {
+                        primary: true;
+                        label: I18nBridge.tr("settings.save", I18nBridge.revision);
+                        clicked => { root.save-clicked(); }
+                    }
+                }
+            }
+        }
+    }
+}

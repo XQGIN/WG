@@ -1,0 +1,31 @@
+[package]
+name = "wallhaven-app"
+description = "Wallhaven 下载器桌面端：Slint 界面 + core 领域层绑定"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wallhaven-downloader"
+path = "src/main.rs"
+
+[dependencies]
+wallhaven-core = { path = "../core" }
+slint = { version = "1.19", default-features = false, features = [
+    "backend-winit",
+    "renderer-femtovg",
+    "compat-1-2",
+] }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# 原生文件夹选择对话框（Slint 无内置）
+rfd = { version = "0.14", default-features = false, features = ["xdg-portal"] }
+arboard = "3"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
