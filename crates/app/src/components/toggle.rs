@@ -15,6 +15,16 @@ pub fn switch(
 ) -> Stateful<gpui::Div> {
     let track = gpui::px((34.0 * theme.density_factor()).round());
     let knob = gpui::px((16.0 * theme.density_factor()).round());
+    let track_bg = if checked { theme.accent } else { theme.sunken };
+    // 悬停叠在轨道底色上，不替换（替换会让未选中的开关在悬停时丢掉凹陷底色）。
+    let track_hover = crate::theme::layer(
+        track_bg,
+        if checked {
+            gpui::white().opacity(0.14)
+        } else {
+            theme.hover()
+        },
+    );
 
     let mut root = div()
         .id(id)
@@ -28,7 +38,7 @@ pub fn switch(
         } else {
             theme.hairline
         })
-        .bg(if checked { theme.accent } else { theme.sunken })
+        .bg(track_bg)
         .child(
             div()
                 .absolute()
@@ -54,13 +64,7 @@ pub fn switch(
 
     root = root
         .cursor_pointer()
-        .hover(move |style| {
-            style.bg(if checked {
-                theme.accent.opacity(0.9)
-            } else {
-                theme.pressed()
-            })
-        })
+        .hover(move |style| style.bg(track_hover))
         .on_click(on_click);
     root
 }

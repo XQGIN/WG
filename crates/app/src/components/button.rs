@@ -161,8 +161,10 @@ impl Button {
         };
 
         let (bg, border, fg) = colors(theme, kind, active);
-        let hover_bg = hover_color(theme, kind, active);
-        let pressed_bg = pressed_color(theme, kind, active);
+        let hover_bg = hover_color(theme, kind, active, bg);
+        let pressed_bg = pressed_color(theme, kind, active, bg);
+        // 悬停时描边提亮一档：玻璃的边缘高光跟着指针「亮」起来。
+        let hover_border = crate::theme::layer(border, theme.text.primary.opacity(0.10));
 
         let mut content = div().flex().items_center().gap(gap);
         if let Some(kind) = icon_kind {
@@ -221,7 +223,7 @@ impl Button {
         }
 
         root.cursor_pointer()
-            .hover(move |style| style.bg(hover_bg))
+            .hover(move |style| style.bg(hover_bg).border_color(hover_border))
             .active(move |style| style.bg(pressed_bg))
             .on_click(on_click)
     }
@@ -274,36 +276,49 @@ fn colors(theme: &Theme, kind: ButtonKind, active: bool) -> (gpui::Hsla, gpui::H
     }
 }
 
-fn hover_color(theme: &Theme, kind: ButtonKind, active: bool) -> gpui::Hsla {
+/// 悬停色：把悬停叠加层**叠在**原有底色上。
+///
+/// `.hover(|style| style.bg(..))` 是替换背景色，所以必须先合并（`theme::layer`），
+/// 否则玻璃按钮一悬停就丢掉底色、变成一块几乎透明的色片。
+fn hover_color(theme: &Theme, kind: ButtonKind, active: bool, base: gpui::Hsla) -> gpui::Hsla {
     match kind {
-        ButtonKind::Primary => theme.accent.opacity(0.88),
-        ButtonKind::Secondary | ButtonKind::Ghost => {
+        ButtonKind::Primary => crate::theme::layer(base, gpui::white().opacity(0.14)),
+        ButtonKind::Secondary | ButtonKind::Ghost => crate::theme::layer(
+            base,
             if active {
-                theme.selected().opacity(1.2)
+                theme.selected()
             } else {
                 theme.hover()
-            }
-        }
-        ButtonKind::Danger => theme
-            .semantic
-            .danger
-            .opacity(if theme.dark { 0.28 } else { 0.18 }),
+            },
+        ),
+        ButtonKind::Danger => crate::theme::layer(
+            base,
+            theme
+                .semantic
+                .danger
+                .opacity(if theme.dark { 0.14 } else { 0.10 }),
+        ),
     }
 }
 
-fn pressed_color(theme: &Theme, kind: ButtonKind, active: bool) -> gpui::Hsla {
+/// 按下色：同样叠在原有底色上，并比悬停更实一档。
+fn pressed_color(theme: &Theme, kind: ButtonKind, active: bool, base: gpui::Hsla) -> gpui::Hsla {
     match kind {
-        ButtonKind::Primary => theme.accent.opacity(0.78),
-        ButtonKind::Secondary | ButtonKind::Ghost => {
+        ButtonKind::Primary => crate::theme::layer(base, gpui::black().opacity(0.12)),
+        ButtonKind::Secondary | ButtonKind::Ghost => crate::theme::layer(
+            base,
             if active {
-                theme.selected().opacity(1.4)
+                theme.selected()
             } else {
                 theme.pressed()
-            }
-        }
-        ButtonKind::Danger => theme
-            .semantic
-            .danger
-            .opacity(if theme.dark { 0.38 } else { 0.26 }),
+            },
+        ),
+        ButtonKind::Danger => crate::theme::layer(
+            base,
+            theme
+                .semantic
+                .danger
+                .opacity(if theme.dark { 0.22 } else { 0.16 }),
+        ),
     }
 }

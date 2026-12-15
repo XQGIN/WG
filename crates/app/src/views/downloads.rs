@@ -254,6 +254,21 @@ fn task_row(
             .into_any_element(),
         });
 
+    // 悬停叠在行底色上（`theme::layer`）：选中行悬停时保留选中色，不再整行替换。
+    let row_base = if selected {
+        theme.selected()
+    } else {
+        gpui::transparent_black()
+    };
+    let row_hover = crate::theme::layer(
+        row_base,
+        if selected {
+            theme.selected()
+        } else {
+            theme.hover()
+        },
+    );
+
     let mut row_el = div()
         .id(("task-row", row))
         .flex()
@@ -263,19 +278,9 @@ fn task_row(
         .h(gpui::px((56.0 * theme.density_factor()).round()))
         .px(theme.space.sm)
         .rounded(theme.radius.md)
-        .bg(if selected {
-            theme.selected()
-        } else {
-            gpui::transparent_black()
-        })
+        .bg(row_base)
         .cursor_pointer()
-        .hover(move |style| {
-            style.bg(if selected {
-                theme.selected().opacity(1.2)
-            } else {
-                theme.hover()
-            })
-        })
+        .hover(move |style| style.bg(row_hover))
         .on_click(move |_event, _window, cx| {
             close_selects(cx);
             let state = cx.global_mut::<AppState>();

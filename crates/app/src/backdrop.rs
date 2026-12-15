@@ -40,6 +40,11 @@ const MAX_WIDTH: u32 = 2560;
 const MAX_HEIGHT: u32 = 1600;
 /// 模糊半径的基准宽度：偏好里的百分比按 1920px 宽计。
 const BLUR_REFERENCE_WIDTH: f32 = 1920.;
+/// 模糊下限（半分辨率上的 sigma）。
+///
+/// 玻璃的「磨砂」由这一层承担：即使把模糊强度设为 0，也保留一层很轻的柔化，
+/// 否则锐利的背景图会直接透出半透明面板，各层玻璃的质感就不统一了。
+const MIN_BLUR_SIGMA: f32 = 1.2;
 
 /// 背景层状态（应用私有全局）。
 #[derive(Default)]
@@ -207,16 +212,15 @@ pub enum BackdropError {
     Decode(#[from] image::ImageError),
 }
 
-/// 缩小到界限内；有模糊时再缩小一半（模糊后细节本就丢失）并模糊。
+/// 缩小到界限内；按模糊强度模糊（强度为 0 时仍保留 [`MIN_BLUR_SIGMA`] 的下限）。
 fn prepare(image: image::RgbaImage, blur: u32) -> image::RgbaImage {
     let (width, height) = fit_within(image.width(), image.height(), MAX_WIDTH, MAX_HEIGHT);
     let mut image = resize_to(image, width, height);
-    if blur == 0 {
-        return image;
-    }
+    // 先缩小一半再模糊（模糊后细节本就丢失，可省一半算力）。
     image = resize_to(image, (width / 2).max(1), (height / 2).max(1));
     // 模糊强度 0-100 映射到 sigma：100% 时在 1920px 宽的图上约 32px。
-    let sigma = (blur as f32 * 0.32 * image.width() as f32 / BLUR_REFERENCE_WIDTH).max(0.5);
+    let sigma =
+        (blur as f32 * 0.32 * image.width() as f32 / BLUR_REFERENCE_WIDTH).max(MIN_BLUR_SIGMA);
     image::imageops::fast_blur(&image, sigma)
 }
 

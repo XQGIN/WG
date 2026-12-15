@@ -4,8 +4,12 @@
 //!
 //! 1. **折射源**（[`crate::backdrop`]）：预模糊的背景图或色晕。
 //! 2. **半透明底色**：`glass.fill`，让折射源透出来。
-//! 3. **高光**：一条自上而下的线性渐变 + 顶部 1px 镜面线，模拟玻璃表面的反射。
-//! 4. **投影**：外阴影把层从背景里抬起来，内发光让边缘有厚度。
+//! 3. **高光**：一条自上而下的线性渐变 + 顶部 1px 镜面线 + 边缘内侧的一圈高光线，
+//!    模拟玻璃表面的反射。
+//! 4. **投影**：近层与远层两道柔和阴影把层从背景里抬起来，内发光让边缘有厚度。
+//!
+//! 材质参数与 LeiBox liquid-glass 组件套件的卡片一致（见 [`crate::theme::GlassMaterial`]）：
+//! 浅色玻璃不画亮边、深色玻璃在边缘内侧加一条白线，最外沿只留一条极淡的描边。
 //!
 //! 层级自低到高：[`GlassLevel::Chrome`] → [`Panel`] → [`Card`] → [`Overlay`]，
 //! 越高的层越不透明、阴影越重。
@@ -20,7 +24,7 @@ use crate::theme::{GlassLevel, Theme};
 /// 一个带完整玻璃材质的容器。
 ///
 /// - `radius`：圆角；传 [`Theme::radius`] 的某一级。
-/// - 装饰层（高光渐变、顶部镜面线）已作为首个子节点加入。
+/// - 装饰层（高光渐变、顶部镜面线、边缘高光线）已作为首个子节点加入。
 #[must_use]
 pub fn surface(theme: &Theme, level: GlassLevel, radius: Pixels) -> Div {
     let material = theme.glass(level);
@@ -29,18 +33,20 @@ pub fn surface(theme: &Theme, level: GlassLevel, radius: Pixels) -> Div {
         .relative()
         .bg(material.fill)
         .border_1()
-        .border_color(material.rim)
+        .border_color(material.outline)
         .rounded(radius)
-        .shadow(vec![material.shadow, material.glow])
+        .shadow(vec![material.shadow, material.shadow_far, material.glow])
         .child(sheen(theme, level, radius))
 }
 
-/// 玻璃表面的高光层：自上而下的渐变 + 顶部 1px 镜面线。
+/// 玻璃表面的高光层：自上而下的渐变 + 顶部 1px 镜面线 + 边缘内侧的高光线 + 下沿暗边。
 ///
 /// 单独暴露出来，便于给已经存在的容器追加高光而不必重建。
 #[must_use]
 pub fn sheen(theme: &Theme, level: GlassLevel, radius: Pixels) -> Div {
     let material = theme.glass(level);
+    // 内侧高光线比外沿内缩 1px，贴着容器的描边。
+    let inner_radius = gpui::px((f32::from(radius) - 1.0).max(0.0));
 
     div()
         .absolute()
@@ -72,6 +78,18 @@ pub fn sheen(theme: &Theme, level: GlassLevel, radius: Pixels) -> Div {
                     linear_color_stop(material.under.opacity(0.0), 0.7),
                     linear_color_stop(material.under, 1.0),
                 )),
+        )
+        // 边缘内侧的高光线：一圈均匀的细线，深色玻璃上最明显。
+        .child(
+            div()
+                .absolute()
+                .top(gpui::px(1.))
+                .left(gpui::px(1.))
+                .right(gpui::px(1.))
+                .bottom(gpui::px(1.))
+                .rounded(inner_radius)
+                .border_1()
+                .border_color(material.line),
         )
         // 顶部 1px 镜面线：左右各内缩一个圆角半径，只画圆角之间的平直段。
         .child(

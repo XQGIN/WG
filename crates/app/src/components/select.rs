@@ -134,6 +134,9 @@ pub fn select(
             ),
     );
 
+    let trigger_bg = theme.sunken;
+    let trigger_hover = crate::theme::layer(trigger_bg, theme.hover());
+
     let mut root = div()
         .id(id.clone())
         .relative()
@@ -149,7 +152,7 @@ pub fn select(
         } else {
             theme.hairline
         })
-        .bg(theme.sunken)
+        .bg(trigger_bg)
         .child(trigger_content)
         .child(icon(
             if open {
@@ -164,7 +167,7 @@ pub fn select(
 
     root = root
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.hover()))
+        .hover(move |style| style.bg(trigger_hover))
         .on_click(on_toggle);
 
     if open {
@@ -181,6 +184,19 @@ pub fn select(
 
         for (index, item) in items.iter().enumerate() {
             let is_selected = index == selected;
+            let row_base = if is_selected {
+                theme.selected()
+            } else {
+                gpui::transparent_black()
+            };
+            let row_hover = crate::theme::layer(
+                row_base,
+                if is_selected {
+                    theme.selected()
+                } else {
+                    theme.hover()
+                },
+            );
             let mut row = div()
                 .id(ElementId::NamedChild(
                     Arc::new(id.clone()),
@@ -192,19 +208,9 @@ pub fn select(
                 .h(gpui::px((26.0 * theme.density_factor()).round()))
                 .px(theme.space.sm)
                 .rounded(theme.radius.sm)
-                .bg(if is_selected {
-                    theme.selected()
-                } else {
-                    gpui::transparent_black()
-                })
+                .bg(row_base)
                 .cursor_pointer()
-                .hover(move |style| {
-                    style.bg(if is_selected {
-                        theme.selected().opacity(1.2)
-                    } else {
-                        theme.hover()
-                    })
-                })
+                .hover(move |style| style.bg(row_hover))
                 .child(
                     div()
                         .w(gpui::px(14.0))

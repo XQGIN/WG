@@ -34,6 +34,19 @@ pub fn chip(
         (material.fill, material.rim, theme.text.secondary)
     };
 
+    // 悬停 / 按下叠在原底色上（`theme::layer`），不替换：替换会让未选中的 chip
+    // 在悬停时丢掉玻璃底色。
+    let hover_bg = crate::theme::layer(
+        bg,
+        if selected {
+            tint.opacity(0.14)
+        } else {
+            theme.hover()
+        },
+    );
+    let pressed_bg = crate::theme::layer(bg, theme.pressed());
+    let hover_border = crate::theme::layer(border, theme.text.primary.opacity(0.10));
+
     div()
         .id(id)
         .flex()
@@ -46,14 +59,8 @@ pub fn chip(
         .border_color(border)
         .bg(bg)
         .cursor_pointer()
-        .hover(move |style| {
-            style.bg(if selected {
-                tint.opacity(0.36)
-            } else {
-                theme.hover()
-            })
-        })
-        .active(move |style| style.bg(theme.pressed()))
+        .hover(move |style| style.bg(hover_bg).border_color(hover_border))
+        .active(move |style| style.bg(pressed_bg))
         .on_click(on_click)
         .child(div().size(gpui::px(6.0)).rounded_full().bg(if selected {
             tint
@@ -83,6 +90,16 @@ pub fn radio_chip(
         let material = theme.glass(crate::theme::GlassLevel::Card);
         (material.fill, material.rim, theme.text.secondary)
     };
+    let hover_bg = crate::theme::layer(
+        bg,
+        if selected {
+            theme.selected()
+        } else {
+            theme.hover()
+        },
+    );
+    let pressed_bg = crate::theme::layer(bg, theme.pressed());
+    let hover_border = crate::theme::layer(border, theme.text.primary.opacity(0.10));
 
     div()
         .id(id)
@@ -95,14 +112,8 @@ pub fn radio_chip(
         .border_color(border)
         .bg(bg)
         .cursor_pointer()
-        .hover(move |style| {
-            style.bg(if selected {
-                theme.selected()
-            } else {
-                theme.hover()
-            })
-        })
-        .active(move |style| style.bg(theme.pressed()))
+        .hover(move |style| style.bg(hover_bg).border_color(hover_border))
+        .active(move |style| style.bg(pressed_bg))
         .on_click(on_click)
         .child(
             div()
@@ -129,6 +140,21 @@ pub fn nav_item(
         theme.text.secondary
     };
 
+    let base = if selected {
+        theme.selected()
+    } else {
+        gpui::transparent_black()
+    };
+    let hover_bg = crate::theme::layer(
+        base,
+        if selected {
+            theme.selected()
+        } else {
+            theme.hover()
+        },
+    );
+    let pressed_bg = crate::theme::layer(base, theme.pressed());
+
     let mut row = div()
         .id(id)
         .flex()
@@ -138,20 +164,10 @@ pub fn nav_item(
         .h(gpui::px((30.0 * theme.density_factor()).round()))
         .px(theme.space.sm)
         .rounded(theme.radius.md)
-        .bg(if selected {
-            theme.selected()
-        } else {
-            gpui::transparent_black()
-        })
+        .bg(base)
         .cursor_pointer()
-        .hover(move |style| {
-            style.bg(if selected {
-                theme.selected().opacity(1.2)
-            } else {
-                theme.hover()
-            })
-        })
-        .active(move |style| style.bg(theme.pressed()))
+        .hover(move |style| style.bg(hover_bg))
+        .active(move |style| style.bg(pressed_bg))
         .on_click(on_click)
         .child(icon(
             icon_kind,
