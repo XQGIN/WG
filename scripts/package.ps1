@@ -131,5 +131,6 @@ $lines = foreach ($file in $artifacts) {
     "$hash  $(Split-Path -Leaf $file)"
 }
 $sums = Join-Path $OutDir 'SHA256SUMS.txt'
-Set-Content -LiteralPath $sums -Value $lines -Encoding utf8
+# 不写 BOM：`sha256sum -c` 等工具会把 BOM 当成哈希的一部分。
+[System.IO.File]::WriteAllLines($sums, [string[]]$lines, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "校验清单：$sums"
