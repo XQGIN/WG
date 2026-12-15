@@ -214,8 +214,11 @@ fn window_controls(theme: &Theme, window: &mut Window) -> gpui::Div {
             }),
         )
         .child(
-            btn("wc-close", Icon::Close, true).on_click(|_event, window, _cx| {
-                window.remove_window();
+            btn("wc-close", Icon::Close, true).on_click(|_event, window, cx| {
+                // 开启「关闭时最小化到托盘」时只藏窗口，不退出（见 `bridge::close_to_tray`）。
+                if !crate::bridge::close_to_tray(cx) {
+                    window.remove_window();
+                }
             }),
         )
 }

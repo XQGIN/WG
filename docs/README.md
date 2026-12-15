@@ -7,6 +7,7 @@
 - `phase4-slint-ui.md`：早期 Slint 界面（已备份在 `legacy-slint/`，不再维护）。
 - `phase5-gpui-ui.md`：当前 GPUI 界面与液态玻璃实现。
 - `DEPLOYMENT.md`：部署与配置说明。
+- `RELEASE_NOTES.md`：**发布版说明**——产物、校验值、安装与便携版用法、托盘行为、已知限制。
 
 ## 关于截图
 

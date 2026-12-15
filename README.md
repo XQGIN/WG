@@ -20,6 +20,9 @@
 - **有针对性的重试**：仅对 429 / 5xx / 超时 / 网络错误重试（0–10 次），401 / 403 / 404 立即失败；429 遵守 `Retry-After`；超时 5–300 秒。
 - **界面**：液态玻璃（折射源 / 底色 / 高光 / 投影四层）、浅色 / 深色 / 跟随系统主题、配色与玻璃参数实时预览、
   任务列表 + 详情面板、状态筛选与文件名搜索、简体中文 / English 运行时热切换。
+- **窗口与托盘**：自定义标题栏；可开启「关闭时最小化到托盘」与「启动时最小化」。
+  最小化到托盘后左键 / 双击托盘图标恢复窗口，右键菜单提供「显示窗口」与「退出」；
+  托盘不可用时自动退回「最小化到任务栏」，不会因为关闭窗口而中断正在进行的下载。
 - **网络与安全**：代理可跟随系统 / 自定义 / 关闭；API Key 只走请求头，日志与报错脱敏。
 
 ## 系统要求
@@ -94,13 +97,22 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 rust/
 ├── crates/
 │   ├── core/            领域层：配置、查询、下载调度、断点状态、预览、i18n、主题
-│   └── app/             GPUI 界面：视图、组件、液态玻璃基元、桥接
+│   └── app/             GPUI 界面：视图、组件、液态玻璃基元、桥接、系统托盘
 ├── locales/             界面语言资源（zh_CN.json、en_US.json），同时编译进可执行文件
 ├── packaging/nsis/      NSIS 安装包脚本
 ├── scripts/package.ps1  构建 + 打包脚本
-├── docs/                各阶段设计与部署文档
+├── docs/                设计、部署与发布文档（见 docs/README.md）
 └── settings.v2.json     本机配置（不纳入版本控制）
 ```
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) | 发布版说明：产物、校验值、安装与便携版用法、已知限制 |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 部署细节：目录布局、配置解析、状态文件、升级与卸载 |
+| [docs/phase0-compat-matrix.md](docs/phase0-compat-matrix.md) | 与旧版 Python 应用的行为差异 |
+| [docs/phase5-gpui-ui.md](docs/phase5-gpui-ui.md) | GPUI 界面与液态玻璃实现 |
 
 ## 许可证
 

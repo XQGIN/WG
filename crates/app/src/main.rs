@@ -18,6 +18,8 @@ mod icons;
 mod images;
 mod state;
 mod theme;
+#[cfg(windows)]
+mod tray;
 mod views;
 
 use std::path::{Path, PathBuf};
@@ -141,6 +143,29 @@ fn resolve_app_root() -> PathBuf {
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// 取窗口的原生句柄（Windows 下即 `HWND`），供系统托盘与关闭拦截使用。
+#[cfg(windows)]
+fn window_hwnd(window: &gpui::Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    // `gpui::Window` 自身有同名的固有方法（返回 `AnyWindowHandle`），必须显式走 trait。
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(win32) => Some(win32.hwnd.get()),
+        _ => None,
+    }
+}
+
+/// 自测钩子：模拟托盘菜单的「退出」（`WALLHAVEN_TRAY_QUIT=1`）。
+///
+/// 托盘菜单需要真实点击才能验证，这个钩子走同一条代码路径
+/// （`tray::request_quit` → `WM_CLOSE` → 关闭回调放行），用于自动化验收。
+fn apply_tray_quit_hook(cx: &mut App) {
+    if std::env::var("WALLHAVEN_TRAY_QUIT").is_ok_and(|v| v == "1") {
+        cx.defer(|_cx| tray::request_quit());
+    }
 }
 
 /// 验收截图用的自测钩子（仅在设置了环境变量时生效）。
@@ -281,7 +306,34 @@ fn main() {
                 }),
                 ..Default::default()
             },
-            |_window, cx| cx.new(app::Workspace::new),
+            |window, cx| {
+                // 系统托盘与关闭拦截：先记下主窗口句柄，再注册关闭回调。
+                if let Some(hwnd) = window_hwnd(window) {
+                    tray::set_main_window(hwnd);
+                }
+                window.on_window_should_close(cx, |_window, cx| !bridge::close_to_tray(cx));
+
+                let view = cx.new(app::Workspace::new);
+
+                apply_tray_quit_hook(cx);
+
+                // 「启动时最小化」：托盘可用且开启了「关闭时最小化到托盘」时直接进托盘，
+                // 否则最小化到任务栏。延后到下一轮事件循环，等窗口真正创建完成。
+                let (start_minimized, to_tray) = {
+                    let general = &cx.global::<AppState>().config.general;
+                    (general.start_minimized, general.minimize_to_tray)
+                };
+                if start_minimized {
+                    cx.defer(move |_cx| {
+                        if to_tray && tray::ensure() {
+                            tray::hide_main_window();
+                        } else {
+                            tray::minimize_main_window();
+                        }
+                    });
+                }
+                view
+            },
         );
         opened.detach_and_log_err(cx);
         cx.activate(true);

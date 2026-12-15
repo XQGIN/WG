@@ -33,3 +33,15 @@ unicode-segmentation = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
+
+# 系统托盘（「关闭时最小化到托盘」/「启动时最小化」）：GPUI 不提供托盘，直接用 Win32。
+# 版本与 gpui_platform_windows 保持一致，避免同一进程里出现两套 windows 类型。
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.57", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+raw-window-handle = "0.6"

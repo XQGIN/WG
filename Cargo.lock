@@ -5566,6 +5566,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "raw-window-handle",
  "rfd",
  "thiserror",
  "tokio",
@@ -5574,6 +5575,7 @@ dependencies = [
  "tracing-subscriber",
  "unicode-segmentation",
  "wallhaven-core",
+ "windows 0.57.0",
 ]
 
 [[package]]

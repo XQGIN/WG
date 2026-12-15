@@ -280,21 +280,25 @@ $env:WALLHAVEN_LOG = "debug,wallhaven_core=trace"
 
 ## 10. 已知限制与风险
 
-1. **无 Windows 安装包**：Rust 版本当前交付为目录拷贝；仓库中的 `installer.iss` 仅面向旧版 Python/PyInstaller 产物，不能直接用于 `wallhaven-downloader.exe`。
-2. **API Key 明文存储**：`settings.v2.json` 中 `download.api_key` 为明文；应限制该文件 ACL，禁止随日志、截图或工单外发。
-3. **预览缓存只增不减**：`.preview_cache/` 目前无淘汰策略；磁盘空间紧张时可在应用关闭后手动删除，下次使用会按需重建。
-4. **托盘设置尚未形成完整行为**：`minimize_to_tray` / `start_minimized` 会持久化并在设置界面显示，但当前 GPUI 端未实现完整系统托盘生命周期；不要依赖其作为退出保障。
-5. **动画设置暂无效果**：`animations_enabled` / `reduce_motion` 会持久化并在设置界面显示，但 GPUI 版尚未接入过渡动画。
-5. **窗口尺寸覆盖问题**：下载开始后窗口可能从 1280×800 回落到最小宽度 1024；筛选栏仍可滚动使用。
-6. **部署验证范围**：截至 2026-12-13，验证主要在本机完成；目标主机必须执行第 7 节全部验收项后再正式交付。
+1. **API Key 明文存储**：`settings.v2.json` 中 `download.api_key` 为明文；应限制该文件 ACL，禁止随日志、截图或工单外发。
+2. **预览缓存只增不减**：`.preview_cache/` 目前无淘汰策略；磁盘空间紧张时可在应用关闭后手动删除，下次使用会按需重建。
+3. **动画设置暂无效果**：`animations_enabled` / `reduce_motion` 会持久化并在设置界面显示，但 GPUI 版尚未接入过渡动画。
+4. **窗口尺寸覆盖问题**：下载开始后窗口可能从 1280×800 回落到最小宽度 1024；筛选栏仍可滚动使用。
+5. **托盘依赖资源管理器**：`minimize_to_tray` / `start_minimized` 依赖系统托盘；托盘不可用时自动退回「最小化到任务栏」。
+6. **部署验证范围**：验证主要在本机完成；目标主机必须执行第 7 节全部验收项后再正式交付。
 
 ---
 
 ## 11. 交付信息
 
-- 主程序：`wallhaven-downloader.exe`
+- 主程序：`wallhaven-downloader.exe`（安装包内改名为 `Wallhaven Go.exe`）
 - 应用名：Wallhaven Go（WG）
 - Cargo workspace 版本：`0.1.0`
-- 许可证：MIT
-- 项目地址：`https://github.com/XQGIN/wallhaven_downloader`
+- 许可证：GPL-3.0-only
+- 项目地址：`https://github.com/XQGIN/WG`
+- 发布产物（`scripts/package.ps1` 生成，位于 `dist/`）：
+  - `Wallhaven Go_<版本>_Setup.exe`：NSIS 安装包（`packaging/nsis/installer.nsi`）
+  - `Wallhaven Go_<版本>.exe`：单文件便携版（语言资源已内嵌，无需 `locales/`）
+  - `SHA256SUMS.txt`
+- 发布说明：`RELEASE_NOTES.md`
 - 相关阶段文档：`phase0-compat-matrix.md`、`phase1-core.md`、`phase2-http-download.md`、`phase3-preview-i18n.md`、`phase4-slint-ui.md`（旧 Slint 实现）、`phase5-gpui-ui.md`（当前实现）

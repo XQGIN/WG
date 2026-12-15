@@ -522,6 +522,30 @@ pub fn open_about(cx: &mut App) {
     refresh_theme(cx);
 }
 
+/// 关闭请求的处理：开启「关闭时最小化到托盘」时把窗口藏进托盘，而不是退出。
+///
+/// 返回 `true` 表示**不要**再关闭窗口（调用方直接返回即可）。
+///
+/// - 已确认退出（托盘菜单的「退出」）→ 不拦截；
+/// - 设置关闭 → 不拦截；
+/// - 托盘不可用 → 退一步「最小化到任务栏」，同样不退出，避免正在进行的下载被杀掉。
+pub fn close_to_tray(cx: &App) -> bool {
+    if crate::tray::allow_close() {
+        return false;
+    }
+    if !cx.global::<AppState>().config.general.minimize_to_tray {
+        return false;
+    }
+    if crate::tray::ensure() {
+        crate::tray::hide_main_window();
+        tracing::info!("窗口已最小化到托盘");
+    } else {
+        crate::tray::minimize_main_window();
+        tracing::warn!("系统托盘不可用，已改为最小化到任务栏");
+    }
+    true
+}
+
 /// 保存设置。
 pub fn save_settings(cx: &mut App) {
     let (root, mut config, language) = {
